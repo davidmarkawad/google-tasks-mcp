@@ -132,6 +132,60 @@ async def healthz(_request: Request) -> JSONResponse:
     return JSONResponse({"ok": True})
 
 
+_PUBLIC_PAGE_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; "
+        "frame-ancestors 'none'"
+    ),
+    "Referrer-Policy": "no-referrer",
+    "X-Content-Type-Options": "nosniff",
+}
+
+
+async def home_page(_request: Request) -> HTMLResponse:
+    """Public home page, linked from the Google OAuth consent screen."""
+    body = (
+        "<h1>Google Tasks MCP</h1>"
+        "<p>A self-hosted Model Context Protocol server that lets an AI assistant "
+        "read and manage the operator's own Google Tasks.</p>"
+        "<p>Access is limited to the operator's own Google account. "
+        "No data is sold or shared with third parties.</p>"
+        '<p><a href="/privacy">Privacy policy</a></p>'
+    )
+    return HTMLResponse(
+        authorization_page("Google Tasks MCP", body),
+        headers=_PUBLIC_PAGE_HEADERS,
+    )
+
+
+async def privacy_page(_request: Request) -> HTMLResponse:
+    """Public privacy policy, linked from the Google OAuth consent screen."""
+    body = (
+        "<h1>Privacy policy</h1>"
+        "<p>Google Tasks MCP is a self-hosted server operated for personal use.</p>"
+        "<h2>Data accessed</h2>"
+        "<p>With your permission, the server uses the Google Tasks API scope to "
+        "read, create, update and delete your task lists and tasks.</p>"
+        "<h2>How data is used</h2>"
+        "<p>Task data is used only to answer requests you make through your own "
+        "MCP client. It is not used for advertising, sold, or shared with third "
+        "parties.</p>"
+        "<h2>Storage</h2>"
+        "<p>The server keeps OAuth tokens and a cache of task list names and IDs "
+        "in a private database on the operator's host. Task contents are fetched "
+        "from Google on demand and are not stored.</p>"
+        "<h2>Revoking access</h2>"
+        "<p>You can revoke access at any time from your Google Account's "
+        "third-party access settings.</p>"
+        "<p>Use of information received from Google APIs adheres to the Google "
+        "API Services User Data Policy, including the Limited Use requirements.</p>"
+    )
+    return HTMLResponse(
+        authorization_page("Privacy policy", body),
+        headers=_PUBLIC_PAGE_HEADERS,
+    )
+
+
 async def google_oauth_onboarding(request: Request) -> HTMLResponse:
     try:
         settings = get_settings()
@@ -412,6 +466,8 @@ def _build_starlette_app(
 
     routes = [
         Route(health_path, healthz, methods=["GET"]),
+        Route("/", home_page, methods=["GET"]),
+        Route("/privacy", privacy_page, methods=["GET"]),
         Route(
             onboarding_path,
             google_oauth_onboarding,

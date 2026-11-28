@@ -56,6 +56,20 @@ def test_healthz_is_unauthenticated():
     assert response.json() == {"ok": True}
 
 
+def test_home_and_privacy_pages_are_public():
+    client = TestClient(create_protected_app())
+
+    home = client.get("/")
+    privacy = client.get("/privacy")
+
+    assert home.status_code == 200
+    assert "Google Tasks MCP" in home.text
+    assert 'href="/privacy"' in home.text
+    assert privacy.status_code == 200
+    assert "Privacy policy" in privacy.text
+    assert "Limited Use" in privacy.text
+
+
 def test_callback_is_unauthenticated_and_escapes_code():
     client = TestClient(create_protected_app())
 
