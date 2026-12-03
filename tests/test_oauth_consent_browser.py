@@ -44,7 +44,7 @@ def _serve(app: Starlette, port: int):
 
 
 @pytest.mark.parametrize("issuer_path", ["", "/team/tasks"])
-def test_browser_allows_consent_post_and_callback_redirect(issuer_path: str):
+def test_browser_allows_consent_post_and_callback_redirect(issuer_path: str, launch_chromium):
     auth_port = _free_port()
     callback_port = _free_port()
     issuer = f"http://127.0.0.1:{auth_port}{issuer_path}"
@@ -79,7 +79,7 @@ def test_browser_allows_consent_post_and_callback_redirect(issuer_path: str):
 
     with _serve(callback_app, callback_port), _serve(auth_app, auth_port):
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(channel="chrome", headless=True)
+            browser = launch_chromium(playwright)
             try:
                 page = browser.new_page()
                 consent_response = page.goto(f"{issuer}/authorize")

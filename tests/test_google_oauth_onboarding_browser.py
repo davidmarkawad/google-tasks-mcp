@@ -56,6 +56,7 @@ def test_hosted_google_onboarding_completes_and_survives_restart(
     configured_env,
     monkeypatch,
     deployment_path: str,
+    launch_chromium,
 ):
     app_port = _free_port()
     provider_port = _free_port()
@@ -104,7 +105,7 @@ def test_hosted_google_onboarding_completes_and_survives_restart(
 
     with _serve(provider_app, provider_port), _serve(app, app_port):
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(channel="chrome", headless=True)
+            browser = launch_chromium(playwright)
             try:
                 page = browser.new_page()
                 page.goto(onboarding_url)
@@ -129,7 +130,7 @@ def test_hosted_google_onboarding_completes_and_survives_restart(
 
 @pytest.mark.parametrize("deployment_path", ["", "/team"])
 def test_mcp_connect_chains_google_and_returns_to_unrelated_client(
-    configured_env, monkeypatch, deployment_path: str
+    configured_env, monkeypatch, deployment_path: str, launch_chromium
 ):
     app_port = _free_port()
     external_port = _free_port()
@@ -196,7 +197,7 @@ def test_mcp_connect_chains_google_and_returns_to_unrelated_client(
 
     with _serve(external_app, external_port), _serve(http_app.create_app(), app_port):
         with sync_playwright() as playwright:
-            browser = playwright.chromium.launch(channel="chrome", headless=True)
+            browser = launch_chromium(playwright)
             try:
                 page = browser.new_page()
                 page.goto(f"{issuer}/authorize?{authorize_query}")

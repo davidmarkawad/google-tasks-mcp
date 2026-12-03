@@ -46,3 +46,24 @@ def configured_env(monkeypatch: pytest.MonkeyPatch, tmp_path):
     monkeypatch.setenv("DB_PATH", str(tmp_path / "test.db"))
     reset_settings_cache()
     return tmp_path
+
+
+@pytest.fixture
+def launch_chromium():
+    """Launch headless Chrome if installed, else Playwright's bundled Chromium.
+
+    Branded Chrome needs a system install (`playwright install chrome`, root);
+    the bundled build only needs `playwright install chromium`.
+    """
+
+    from playwright.sync_api import Error as PlaywrightError
+
+    def launch(playwright):
+        try:
+            return playwright.chromium.launch(channel="chrome", headless=True)
+        except PlaywrightError as exc:
+            if "is not found at" not in str(exc):
+                raise
+            return playwright.chromium.launch(headless=True)
+
+    return launch
