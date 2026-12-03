@@ -104,15 +104,8 @@ def test_build_mutation_response_add_shape():
     assert result == {
         "id": "task-1",
         "title": "Friday ship",
-        "notes": None,
         "status": "needsAction",
         "due": "2026-05-08",
-        "completed": None,
-        "parent": None,
-        "position": "00000000000000000000",
-        "updated": "2026-05-07T05:42:11.000Z",
-        "links": [],
-        "web_view_link": "https://tasks.google.com/embed/task-1",
         "tasklist_id": "list-1",
         "tasklist_title": "EB Tasks",
         "human_summary": "Created 'Friday ship' due 2026-05-08 in EB Tasks",
@@ -120,3 +113,11 @@ def test_build_mutation_response_add_shape():
     assert "kind" not in result
     assert "etag" not in result
     assert "selfLink" not in result
+
+
+def test_compact_task_drops_empty_and_truncates_notes():
+    result = digest.compact_task(
+        {"id": "t", "notes": "x" * 300, "parent": None, "links": [], "position": "1"},
+        drop=("position",),
+    )
+    assert result == {"id": "t", "notes": "x" * 200 + "..."}

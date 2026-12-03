@@ -247,14 +247,14 @@ The same 19 tools are available over stdio, bearer-token HTTP, and OAuth gateway
 
 | Group | Tools | Notes |
 | --- | --- | --- |
-| Tasklists | `list_tasklists`, `create_tasklist`, `get_tasklist`, `update_tasklist`, `delete_tasklist` | Tasklist delete requires `confirm: true`; non-empty lists require `force: true`. |
+| Tasklists | `list_tasklists`, `save_tasklist`, `delete_tasklist` | `list_tasklists` with `id` or `title` returns one tasklist. `save_tasklist` creates, or renames when `id` is given. Tasklist delete requires `confirm: true`; non-empty lists require `force: true`. |
 | Task reads | `list_tasks`, `get_task` | Read from one tasklist. If `tasklist` is omitted, uses `DEFAULT_TASKLIST` or Google's first list. |
-| Task summaries | `today`, `overdue`, `upcoming`, `search`, `digest` | If `tasklist` is omitted, reads all tasklists and includes tasklist context. |
-| Task mutations | `clear_completed`, `add`, `complete`, `update`, `uncomplete`, `delete`, `move` | Mutate one tasklist/task at a time. `clear_completed` requires `confirm: true`. |
+| Task summaries | `agenda`, `search` | `agenda` takes `when` (`today`, `overdue`, `upcoming`, `all`), `days`, and `format` (`list` or `text`). If `tasklist` is omitted, reads all tasklists and includes tasklist context. |
+| Task mutations | `clear_completed`, `add`, `complete`, `update`, `delete`, `move` | `complete` with `reopen: true` reopens a task. Mutate one tasklist/task at a time. `clear_completed` requires `confirm: true`. |
 
 All `tasklist` arguments accept a tasklist ID or exact title. Task title lookup is exact after trimming whitespace and ignores case.
 
-For `today`, `overdue`, `upcoming`, `search`, and `digest`, omitting `tasklist` reads every tasklist. Returned task objects include `tasklist_id` and `tasklist_title`; `digest` labels items with tasklist context.
+For `agenda` and `search`, omitting `tasklist` reads every tasklist. Returned task objects include `tasklist_id` and `tasklist_title`; `agenda` with `format: text` labels items with tasklist context.
 
 For `list_tasks`, `clear_completed`, single-task tools, and write tools, omitting `tasklist` uses `DEFAULT_TASKLIST`, or the first list returned by Google. This prevents unqualified writes from touching every list.
 

@@ -43,28 +43,14 @@ class _ToolMetadata:
 _TOOL_METADATA: dict[str, _ToolMetadata] = {
     "list_tasklists": _ToolMetadata(
         title="List tasklists",
-        description="List compact tasklist IDs and titles for the authenticated Google account.",
+        description="List tasklist IDs and titles. Pass id or exact title to get one tasklist's details instead.",
         read_only=True,
         destructive=False,
         idempotent=True,
     ),
-    "create_tasklist": _ToolMetadata(
-        title="Create tasklist",
-        description="Create a tasklist and return compact metadata with a human summary.",
-        read_only=False,
-        destructive=False,
-        idempotent=False,
-    ),
-    "get_tasklist": _ToolMetadata(
-        title="Get tasklist",
-        description="Get one tasklist by ID, or by exact title when ID is omitted.",
-        read_only=True,
-        destructive=False,
-        idempotent=True,
-    ),
-    "update_tasklist": _ToolMetadata(
-        title="Rename tasklist",
-        description="Rename a tasklist by ID; title lookup is intentionally unsupported.",
+    "save_tasklist": _ToolMetadata(
+        title="Create or rename tasklist",
+        description="Create a tasklist with title; pass id too to rename that tasklist instead.",
         read_only=False,
         destructive=False,
         idempotent=False,
@@ -78,7 +64,7 @@ _TOOL_METADATA: dict[str, _ToolMetadata] = {
     ),
     "list_tasks": _ToolMetadata(
         title="List tasks",
-        description="List tasks from one tasklist with filters and pagination; omitted tasklist uses the default list.",
+        description="List tasks from one tasklist with filters and pagination (default 100 per call); omitted tasklist uses the default list.",
         read_only=True,
         destructive=False,
         idempotent=True,
@@ -90,23 +76,12 @@ _TOOL_METADATA: dict[str, _ToolMetadata] = {
         destructive=True,
         idempotent=False,
     ),
-    "today": _ToolMetadata(
-        title="Tasks due today",
-        description="List incomplete tasks due today; omitted tasklist reads all tasklists.",
-        read_only=True,
-        destructive=False,
-        idempotent=True,
-    ),
-    "overdue": _ToolMetadata(
-        title="Overdue tasks",
-        description="List incomplete overdue tasks; omitted tasklist reads all tasklists.",
-        read_only=True,
-        destructive=False,
-        idempotent=True,
-    ),
-    "upcoming": _ToolMetadata(
-        title="Upcoming tasks",
-        description="List incomplete tasks due within N days; omitted tasklist reads all tasklists.",
+    "agenda": _ToolMetadata(
+        title="Task agenda",
+        description=(
+            "Incomplete tasks by due date. when: today, overdue, upcoming (next `days`), or all. "
+            "format: list (task objects) or text (short digest). Omitted tasklist reads all tasklists."
+        ),
         read_only=True,
         destructive=False,
         idempotent=True,
@@ -125,13 +100,6 @@ _TOOL_METADATA: dict[str, _ToolMetadata] = {
         destructive=False,
         idempotent=True,
     ),
-    "digest": _ToolMetadata(
-        title="Task digest",
-        description="Return a short text digest; omitted tasklist summarizes all tasklists.",
-        read_only=True,
-        destructive=False,
-        idempotent=True,
-    ),
     "add": _ToolMetadata(
         title="Add task",
         description="Create a task or subtask in one tasklist, optionally after a sibling.",
@@ -140,8 +108,8 @@ _TOOL_METADATA: dict[str, _ToolMetadata] = {
         idempotent=False,
     ),
     "complete": _ToolMetadata(
-        title="Complete task",
-        description="Mark one task complete by ID or exact title and return a rich mutation response.",
+        title="Complete or reopen task",
+        description="Mark one task complete by ID or exact title; reopen=true reopens a completed task instead.",
         read_only=False,
         destructive=False,
         idempotent=False,
@@ -149,13 +117,6 @@ _TOOL_METADATA: dict[str, _ToolMetadata] = {
     "update": _ToolMetadata(
         title="Update task",
         description="Edit one task by ID, or by exact title for non-title fields.",
-        read_only=False,
-        destructive=False,
-        idempotent=False,
-    ),
-    "uncomplete": _ToolMetadata(
-        title="Reopen task",
-        description="Reopen one completed task by ID or exact title.",
         read_only=False,
         destructive=False,
         idempotent=False,
@@ -451,7 +412,7 @@ def list_tasks_tool(
     show_deleted: bool = False,
     show_hidden: bool = False,
     show_assigned: bool = False,
-    max_results: int = 1000,
+    max_results: int = 100,
     page_token: str | None = None,
     timezone: str | None = None,
 ) -> dict[str, Any]:
@@ -480,8 +441,9 @@ def list_tasks_tool(
         page_token=page_token,
     )
     result: dict[str, Any] = {
-        "tasks": tasks,
+        "tasks": [digest.compact_task(task, drop=digest.LIST_TASK_DROP) for task in tasks],
         "count": len(tasks),
+        "tasklist_id": tasklist_id,
         "tasklist_title": tasklist_title,
     }
     if next_page_token:
@@ -894,6 +856,75 @@ def move_tool(
     )
 
 
+def list_tasklists_merged_tool(id: str | None = None, title: str | None = None) -> dict[str, Any]:
+    """List tasklists, or get one tasklist's details when id or exact title is given."""
+
+    if id or title:
+        return get_tasklist_tool(id=id, title=title)
+    return list_tasklists_tool()
+
+
+def save_tasklist_tool(title: str, id: str | None = None) -> dict[str, Any]:
+    """Create a tasklist, or rename the tasklist with this id."""
+
+    if id:
+        return update_tasklist_tool(id=id, new_title=title)
+    return create_tasklist_tool(title=title)
+
+
+_AGENDA_WHEN = {"today", "overdue", "upcoming", "all"}
+_AGENDA_FORMATS = {"list", "text"}
+
+
+def agenda_tool(
+    when: str = "today",
+    days: int = 7,
+    tasklist: str | None = None,
+    format: str = "list",
+) -> dict[str, Any]:
+    """Incomplete tasks due today, overdue, upcoming within N days, or all, as a list or text digest."""
+
+    if when not in _AGENDA_WHEN:
+        raise InvalidInputError("when must be today, overdue, upcoming, or all", when=when)
+    if format not in _AGENDA_FORMATS:
+        raise InvalidInputError("format must be list or text", format=format)
+
+    if when == "all":
+        if format == "text":
+            return digest_tool(tasklist=tasklist)
+        return digest.shrink_list(_incomplete(_read_tasks(tasklist=tasklist)))
+
+    if when == "today":
+        result = today_tool(tasklist=tasklist)
+    elif when == "overdue":
+        result = overdue_tool(tasklist=tasklist)
+    else:
+        result = upcoming_tool(days=days, tasklist=tasklist)
+    if format == "list":
+        return result
+    task_items = list(result.get("tasks", []))
+    if not (tasklist or "").strip():
+        task_items = [
+            {**task, "title": f"{task.get('title', '')} [{task.get('tasklist_title', '')}]"}
+            for task in task_items
+        ]
+    return {"text": digest.text_digest(task_items)}
+
+
+def complete_merged_tool(
+    id: str | None = None,
+    tasklist: str | None = None,
+    title: str | None = None,
+    include_completed: bool = False,
+    reopen: bool = False,
+) -> dict[str, Any]:
+    """Mark a task completed, or reopen it when reopen=true."""
+
+    if reopen:
+        return uncomplete_tool(id=id, tasklist=tasklist, title=title, include_completed=True)
+    return complete_tool(id=id, tasklist=tasklist, title=title, include_completed=include_completed)
+
+
 def create_mcp_server() -> FastMCP:
     mcp = FastMCP(
         "google-tasks-mcp",
@@ -903,23 +934,17 @@ def create_mcp_server() -> FastMCP:
     )
 
     tool_map: dict[str, Callable[..., Any]] = {
-        "list_tasklists": list_tasklists_tool,
-        "create_tasklist": create_tasklist_tool,
-        "get_tasklist": get_tasklist_tool,
-        "update_tasklist": update_tasklist_tool,
+        "list_tasklists": list_tasklists_merged_tool,
+        "save_tasklist": save_tasklist_tool,
         "delete_tasklist": delete_tasklist_tool,
         "list_tasks": list_tasks_tool,
         "clear_completed": clear_completed_tool,
-        "today": today_tool,
-        "overdue": overdue_tool,
-        "upcoming": upcoming_tool,
+        "agenda": agenda_tool,
         "search": search_tool,
         "get_task": get_task_tool,
-        "digest": digest_tool,
         "add": add_tool,
-        "complete": complete_tool,
+        "complete": complete_merged_tool,
         "update": update_tool,
-        "uncomplete": uncomplete_tool,
         "delete": delete_tool,
         "move": move_tool,
     }

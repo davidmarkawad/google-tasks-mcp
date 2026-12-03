@@ -303,7 +303,7 @@ def test_mcp_tools_list_accepts_valid_bearer_token(configured_env):
 
     assert response.status_code == 200
     assert "list_tasklists" in response.text
-    assert "today" in response.text
+    assert "agenda" in response.text
     assert "move" in response.text
 
 

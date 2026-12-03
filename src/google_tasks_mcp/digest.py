@@ -28,6 +28,21 @@ def _truncate_notes(value: str | None) -> str | None:
     return value[:MAX_NOTES_CHARS] + "..."
 
 
+def compact_task(task: dict[str, Any], *, drop: tuple[str, ...] = ()) -> dict[str, Any]:
+    """Drop empty values and the given keys, and truncate long notes, to keep responses small."""
+
+    compact: dict[str, Any] = {}
+    for key, value in task.items():
+        if key in drop or value is None or value == [] or value == "":
+            continue
+        compact[key] = _truncate_notes(value) if key == "notes" else value
+    return compact
+
+
+LIST_TASK_DROP = ("position", "web_view_link", "tasklist_id", "tasklist_title", "updated")
+MUTATION_DROP = ("position", "web_view_link", "updated")
+
+
 def shrink_task(t: dict[str, Any], *, include_notes: bool = False) -> dict[str, Any]:
     compact: dict[str, Any] = {
         "id": t.get("id"),
@@ -125,9 +140,9 @@ def build_mutation_response(
     changes: list[str] | None = None,
     move_target: str | None = None,
 ) -> dict[str, Any]:
-    """Build the rich mutation response shape shared by write tools."""
+    """Build the compact mutation response shape shared by write tools."""
 
-    return {
+    return compact_task({
         "id": task.get("id"),
         "title": task.get("title", ""),
         "notes": task.get("notes"),
@@ -150,7 +165,7 @@ def build_mutation_response(
             move_target=move_target,
         ),
         **({"deleted": True} if deleted else {}),
-    }
+    }, drop=MUTATION_DROP)
 
 
 def full_task_object(

@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Merged overlapping tools to cut tool-list size (19 to 13 tools):
+  `today`, `overdue`, `upcoming`, and `digest` became `agenda`;
+  `get_tasklist` folded into `list_tasklists`; `create_tasklist` and
+  `update_tasklist` became `save_tasklist`; `uncomplete` became
+  `complete` with `reopen=true`.
+- `list_tasks` and mutation responses drop null/empty fields, `position`,
+  `updated`, and `web_view_link`; `list_tasks` reports the tasklist once at
+  the top level and defaults to 100 tasks per call.
+
 ### Added
 - OAuth MCP Connect and Reconnect now continue through Google authorization
   when needed, then resume the exact validated client transaction.

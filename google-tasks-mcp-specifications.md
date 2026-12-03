@@ -4,38 +4,32 @@ This document is the source of truth for server behavior. Keep the MCP tool cont
 
 ## MCP Tool Contract
 
-The server exposes exactly these 19 tools:
+The server exposes exactly these 13 tools:
 
 - `list_tasklists`
-- `create_tasklist`
-- `get_tasklist`
-- `update_tasklist`
+- `save_tasklist`
 - `delete_tasklist`
 - `list_tasks`
 - `clear_completed`
-- `today`
-- `overdue`
-- `upcoming`
+- `agenda`
 - `search`
 - `get_task`
-- `digest`
 - `add`
 - `complete`
 - `update`
-- `uncomplete`
 - `delete`
 - `move`
 
-Tool inputs and response shapes remain compact and provider-neutral. MCP responses must not expose raw Google API envelopes such as `kind`, `etag`, `selfLink`, pagination envelopes, or stack traces.
+Tool inputs and response shapes remain compact and provider-neutral. Responses omit null or empty fields; `list_tasks` and mutation responses omit `position`, `updated`, and `web_view_link` (use `get_task` for those), and `list_tasks` reports the tasklist once at the top level instead of on every task. MCP responses must not expose raw Google API envelopes such as `kind`, `etag`, `selfLink`, pagination envelopes, or stack traces.
 
 ## Tool Groups And Discovery Metadata
 
 Tools are conceptually grouped for documentation and client display:
 
-- **Tasklists:** `list_tasklists`, `create_tasklist`, `get_tasklist`, `update_tasklist`, `delete_tasklist`
+- **Tasklists:** `list_tasklists` (pass `id` or `title` to get one), `save_tasklist` (create, or rename with `id`), `delete_tasklist`
 - **Task reads:** `list_tasks`, `get_task`
-- **Task summaries:** `today`, `overdue`, `upcoming`, `search`, `digest`
-- **Task mutations:** `clear_completed`, `add`, `complete`, `update`, `uncomplete`, `delete`, `move`
+- **Task summaries:** `agenda` (`when`: `today`, `overdue`, `upcoming`, `all`; `format`: `list` or `text`), `search`
+- **Task mutations:** `clear_completed`, `add`, `complete` (`reopen: true` reopens), `update`, `delete`, `move`
 
 The MCP Python SDK exposes standard tool titles, descriptions, and annotations for read-only, destructive, idempotent, and open-world hints. This server must populate those standard fields for all tools. It must not add provider-specific grouping fields or wrapper/category tools unless the MCP SDK/protocol gains a first-class grouping mechanism and this spec is updated.
 

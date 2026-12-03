@@ -348,8 +348,11 @@ def test_list_tasks_filters_and_returns_rich_objects(fake_task_store):
     assert result["count"] == 2
     assert result["tasklist_title"] == "Default"
     assert [task["id"] for task in result["tasks"]] == ["today-1", "old-1"]
-    assert result["tasks"][0]["tasklist_id"] == "default"
-    assert result["tasks"][0]["tasklist_title"] == "Default"
+    assert result["tasklist_id"] == "default"
+    assert "tasklist_id" not in result["tasks"][0]
+    assert "tasklist_title" not in result["tasks"][0]
+    assert "position" not in result["tasks"][0]
+    assert "web_view_link" not in result["tasks"][0]
     assert result["tasks"][0]["due"] == "2026-05-05"
     assert "human_summary" not in result["tasks"][0]
     assert "kind" not in result["tasks"][0]
@@ -618,12 +621,6 @@ def test_add_complete_update_delete_flow(fake_task_store):
         "notes": "note",
         "status": "needsAction",
         "due": "2026-05-06",
-        "completed": None,
-        "parent": None,
-        "position": "0005",
-        "updated": "2026-05-05T12:00:00.000Z",
-        "links": [],
-        "web_view_link": "https://tasks.google.com/task/new-5",
         "tasklist_id": "default",
         "tasklist_title": "Default",
         "human_summary": "Created 'New task' due 2026-05-06 in Default",
@@ -793,7 +790,7 @@ def test_update_status_reopens_completed_task_by_title(fake_task_store):
     assert result["id"] == "done-1"
     assert result["title"] == "Done task"
     assert result["status"] == "needsAction"
-    assert result["completed"] is None
+    assert result.get("completed") is None
     assert result["human_summary"] == "Updated 'Done task': status"
 
 
@@ -814,7 +811,7 @@ def test_uncomplete_reopens_completed_task_by_title(fake_task_store):
     assert result["id"] == "done-1"
     assert result["title"] == "Done task"
     assert result["status"] == "needsAction"
-    assert result["completed"] is None
+    assert result.get("completed") is None
     assert result["human_summary"] == "Updated 'Done task': status"
 
 
@@ -825,17 +822,18 @@ def test_complete_then_uncomplete_preserves_task_fields(fake_task_store):
         due="2026-05-09",
         parent="Due today",
     )
+    position_before = server.get_task_tool(created["id"])["position"]
     completed = server.complete_tool(id=created["id"])
     reopened = server.uncomplete_tool(id=created["id"])
 
     assert completed["status"] == "completed"
     assert reopened["status"] == "needsAction"
-    assert reopened["completed"] is None
+    assert reopened.get("completed") is None
     assert reopened["title"] == created["title"]
     assert reopened["notes"] == created["notes"]
     assert reopened["due"] == created["due"]
     assert reopened["parent"] == created["parent"]
-    assert reopened["position"] == created["position"]
+    assert server.get_task_tool(created["id"])["position"] == position_before
 
 
 def test_title_lookup_excludes_completed_by_default(fake_task_store):
@@ -919,8 +917,9 @@ def test_get_task_includes_single_task_detail_fields(fake_task_store):
     result = server.get_task_tool(child["id"])
 
     assert result["parent"] == "today-1"
-    assert result["position"] == child["position"]
-    assert result["updated"] == child["updated"]
+    assert result["position"]
+    assert result["updated"]
+    assert "position" not in child
     assert result["links"] == []
 
 
@@ -982,7 +981,7 @@ def test_same_list_move_to_top_level_clears_parent(fake_task_store):
     result = server.move_tool(task=child["id"], destination_parent=None)
 
     assert result["id"] == child["id"]
-    assert result["parent"] is None
+    assert result.get("parent") is None
 
 
 def test_cross_list_move_combines_destination_parent_and_previous(fake_task_store):
@@ -1014,22 +1013,16 @@ def test_registered_mcp_tools_have_exact_names_and_metadata():
     tools = asyncio.run(run())
     assert [tool.name for tool in tools] == [
         "list_tasklists",
-        "create_tasklist",
-        "get_tasklist",
-        "update_tasklist",
+        "save_tasklist",
         "delete_tasklist",
         "list_tasks",
         "clear_completed",
-        "today",
-        "overdue",
-        "upcoming",
+        "agenda",
         "search",
         "get_task",
-        "digest",
         "add",
         "complete",
         "update",
-        "uncomplete",
         "delete",
         "move",
     ]
@@ -1042,8 +1035,11 @@ def test_registered_mcp_tools_have_exact_names_and_metadata():
         assert tool.annotations.openWorldHint is True
         assert tool.meta == {"securitySchemes": [{"type": "oauth2", "scopes": ["mcp"]}]}
 
-    assert by_name["today"].annotations.readOnlyHint is True
-    assert "all tasklists" in by_name["today"].description
+    assert by_name["agenda"].annotations.readOnlyHint is True
+    assert "all tasklists" in by_name["agenda"].description
+    assert by_name["list_tasklists"].annotations.readOnlyHint is True
+    assert by_name["save_tasklist"].annotations.destructiveHint is False
+    assert by_name["complete"].annotations.destructiveHint is False
     assert by_name["search"].annotations.readOnlyHint is True
     assert "all tasklists" in by_name["search"].description
     assert by_name["add"].annotations.readOnlyHint is False
@@ -1091,3 +1087,56 @@ def test_auth_required_uses_safe_hosted_onboarding_url(configured_env, monkeypat
         "onboarding_url": "https://tasks.example/setup/google",
     }
     assert "operator-secret" not in str(payload)
+
+
+def test_agenda_matches_legacy_summary_tools(fake_task_store):
+    assert server.agenda_tool(when="today") == server.today_tool()
+    assert server.agenda_tool(when="overdue") == server.overdue_tool()
+    assert server.agenda_tool(when="upcoming", days=3) == server.upcoming_tool(days=3)
+    assert server.agenda_tool(when="today", tasklist="Other") == server.today_tool(tasklist="Other")
+
+
+def test_agenda_all_text_matches_legacy_digest(fake_task_store):
+    assert server.agenda_tool(when="all", format="text") == server.digest_tool()
+
+
+def test_agenda_text_format_labels_tasklists(fake_task_store):
+    result = server.agenda_tool(when="today", format="text")
+    assert "due today" in result["text"]
+    assert "Due today [Default]" in result["text"]
+
+
+def test_agenda_all_list_returns_only_incomplete(fake_task_store):
+    result = server.agenda_tool(when="all")
+    assert result["count"] == len(result["tasks"])
+    assert all(task["status"] != "completed" for task in result["tasks"])
+
+
+def test_agenda_rejects_bad_inputs(fake_task_store):
+    with pytest.raises(InvalidInputError):
+        server.agenda_tool(when="tomorrow")
+    with pytest.raises(InvalidInputError):
+        server.agenda_tool(format="csv")
+
+
+def test_list_tasklists_merged_gets_one_by_title(fake_task_store):
+    listed = server.list_tasklists_merged_tool()
+    assert listed == server.list_tasklists_tool()
+    one = server.list_tasklists_merged_tool(title="Other")
+    assert one == server.get_tasklist_tool(title="Other")
+
+
+def test_save_tasklist_creates_then_renames(fake_task_store):
+    created = server.save_tasklist_tool(title="Errands")
+    renamed = server.save_tasklist_tool(title="Errands 2", id=created["id"])
+    assert renamed["id"] == created["id"]
+    assert renamed["title"] == "Errands 2"
+
+
+def test_complete_merged_reopen_round_trip(fake_task_store):
+    created = server.add_tool("Merge round trip")
+    done = server.complete_merged_tool(id=created["id"])
+    reopened = server.complete_merged_tool(id=created["id"], reopen=True)
+    assert done["status"] == "completed"
+    assert reopened["status"] == "needsAction"
+    assert reopened.get("completed") is None
